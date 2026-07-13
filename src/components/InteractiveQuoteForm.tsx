@@ -46,6 +46,8 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
 
   const [validationError, setValidationError] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [submittedData, setSubmittedData] = useState<any>(null);
 
   // Apply preselected parameters dynamically
   useEffect(() => {
@@ -113,25 +115,96 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
     setStep(1);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateStep2()) {
-      setIsSubmitted(true);
+    if (!validateStep2()) {
+      return;
+    }
+
+    setIsSending(true);
+    setValidationError('');
+
+    try {
+      const data = new FormData();
+      data.append('fullName', formData.fullName);
+      data.append('phone', formData.phone);
+      data.append('email', formData.email);
+      data.append('address', formData.address);
+      data.append('service', cleaningType);
+      data.append('propertyType', propertyType);
+      data.append('frequency', frequency);
+      data.append('contactMethod', formData.contactMethod);
+      data.append('message', formData.message);
+
+      const response = await fetch('https://formspree.io/f/xpqvzkav', {
+        method: 'POST',
+        body: data,
+        headers: {
+          'Accept': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        setSubmittedData({
+          fullName: formData.fullName,
+          phone: formData.phone,
+          email: formData.email,
+          address: formData.address,
+          service: cleaningType,
+          propertyType: propertyType,
+          frequency: frequency,
+          contactMethod: formData.contactMethod,
+          message: formData.message
+        });
+        
+        setIsSubmitted(true);
+        
+        // Reset form fields immediately on successful submission
+        setFormData({
+          fullName: '',
+          phone: '',
+          email: '',
+          address: '',
+          contactMethod: 'Phone',
+          message: '',
+          consent: false
+        });
+        setCleaningType('Residential Cleaning');
+        setPropertyType('Home');
+        setFrequency('Bi-Weekly');
+      } else {
+        setValidationError("We couldn't send your request. Please try again or contact us by phone.");
+      }
+    } catch (error) {
+      setValidationError("We couldn't send your request. Please try again or contact us by phone.");
+    } finally {
+      setIsSending(false);
     }
   };
 
   // Compile formatting preset text dynamically to push to WhatsApp
   const generateWhatsAppHref = () => {
+    const s = submittedData || {
+      fullName: formData.fullName,
+      phone: formData.phone,
+      email: formData.email,
+      address: formData.address,
+      service: cleaningType,
+      propertyType: propertyType,
+      frequency: frequency,
+      contactMethod: formData.contactMethod,
+      message: formData.message
+    };
     const textMessage = `Hello JD Services Cleaning! I just submitted a free quote request:
-- Service Needed: ${cleaningType}
-- Property Structure: ${propertyType}
-- Desired Routine: ${frequency}
-- Client Name: ${formData.fullName}
-- Phone: ${formData.phone}
-- Email: ${formData.email}
-- Address: ${formData.address}
-- Preferred Callback: ${formData.contactMethod}
-- Note: ${formData.message || 'None'}`;
+- Service Needed: ${s.service}
+- Property Structure: ${s.propertyType}
+- Desired Routine: ${s.frequency}
+- Client Name: ${s.fullName}
+- Phone: ${s.phone}
+- Email: ${s.email}
+- Address: ${s.address}
+- Preferred Callback: ${s.contactMethod}
+- Note: ${s.message || 'None'}`;
     
     return `https://wa.me/17862951749?text=${encodeURIComponent(textMessage)}`;
   };
@@ -309,6 +382,12 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                 {/* STEP 2 CONTROLS */}
                 {step === 2 && (
                   <form onSubmit={handleSubmit}>
+                    {/* Hidden inputs to represent selections from Step 1 */}
+                    <input type="hidden" name="service" value={cleaningType} />
+                    <input type="hidden" name="propertyType" value={propertyType} />
+                    <input type="hidden" name="frequency" value={frequency} />
+                    <input type="hidden" name="contactMethod" value={formData.contactMethod} />
+
                     <motion.div
                       key="step-2"
                       initial={{ opacity: 0, x: 15 }}
@@ -323,11 +402,13 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                           </label>
                           <input
                             type="text"
+                            name="fullName"
                             placeholder="John Doe"
                             required
+                            disabled={isSending}
                             value={formData.fullName}
                             onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue"
+                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue disabled:opacity-60"
                           />
                         </div>
                         <div>
@@ -336,11 +417,13 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                           </label>
                           <input
                             type="tel"
+                            name="phone"
                             placeholder="786-555-0199"
                             required
+                            disabled={isSending}
                             value={formData.phone}
                             onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue"
+                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue disabled:opacity-60"
                           />
                         </div>
                       </div>
@@ -352,11 +435,13 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                           </label>
                           <input
                             type="email"
+                            name="email"
                             placeholder="johndoe@gmail.com"
                             required
+                            disabled={isSending}
                             value={formData.email}
                             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue"
+                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue disabled:opacity-60"
                           />
                         </div>
                         <div>
@@ -365,11 +450,13 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                           </label>
                           <input
                             type="text"
+                            name="address"
                             placeholder="123 Cleary Way, Doral, FL"
                             required
+                            disabled={isSending}
                             value={formData.address}
                             onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue"
+                            className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue disabled:opacity-60"
                           />
                         </div>
                       </div>
@@ -385,8 +472,9 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                               <button
                                 type="button"
                                 key={method}
+                                disabled={isSending}
                                 onClick={() => setFormData({ ...formData, contactMethod: method })}
-                                className={`p-2.5 rounded-lg border text-center text-xs font-bold transition focus:outline-none ${
+                                className={`p-2.5 rounded-lg border text-center text-xs font-bold transition focus:outline-none disabled:opacity-60 ${
                                   isSel
                                     ? 'border-brand-blue bg-blue-50 text-brand-blue'
                                     : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'
@@ -405,19 +493,23 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                         </label>
                         <textarea
                           rows={2}
+                          name="message"
+                          disabled={isSending}
                           placeholder="Tell us about special stains, specific key access rules, or extra services needed like back-patios or internal ovens..."
                           value={formData.message}
                           onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                          className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue resize-none"
+                          className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:border-brand-blue resize-none disabled:opacity-60"
                         />
                       </div>
 
                       <label className="flex items-start gap-2 cursor-pointer mt-1">
                         <input
                           type="checkbox"
+                          name="consent"
+                          disabled={isSending}
                           checked={formData.consent}
                           onChange={(e) => setFormData({ ...formData, consent: e.target.checked })}
-                          className="mt-0.5 accent-brand-green"
+                          className="mt-0.5 accent-brand-green disabled:opacity-60"
                         />
                         <span className="text-[10px] text-slate-500 leading-tight">
                           I agree to be contacted by JD Services Cleaning regarding my quote request. We respect your security private credentials.
@@ -434,7 +526,8 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                   <button
                     type="button"
                     onClick={handleBack}
-                    className="px-5 py-2.5 rounded-xl text-slate-500 hover:text-brand-navy text-xs font-bold transition focus:outline-none"
+                    disabled={isSending}
+                    className="px-5 py-2.5 rounded-xl text-slate-500 hover:text-brand-navy text-xs font-bold transition focus:outline-none disabled:opacity-50"
                   >
                     Back
                   </button>
@@ -453,9 +546,10 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                   <button
                     type="button"
                     onClick={handleSubmit}
-                    className="px-6 py-3 bg-brand-green hover:bg-brand-lime text-slate-900 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md hover:scale-105"
+                    disabled={isSending}
+                    className="px-6 py-3 bg-brand-green hover:bg-brand-lime text-slate-900 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-md hover:scale-105 disabled:bg-slate-300 disabled:text-slate-500 disabled:scale-100 disabled:cursor-not-allowed"
                   >
-                    Submit Free Quote Request 🚀
+                    {isSending ? 'Sending...' : 'Submit Free Quote Request 🚀'}
                   </button>
                 )}
               </div>
@@ -475,31 +569,33 @@ export default function InteractiveQuoteForm({ preselectedService, preselectedPr
                 Quote Request Submitted!
               </h4>
               <p className="text-sm text-slate-600 max-w-sm mt-2 leading-relaxed">
-                Thank you, <strong>{formData.fullName}</strong>. We received your request for <strong>{cleaningType}</strong> at <strong>{propertyType}</strong>.
+                Thank you! Your request has been sent successfully. We will contact you shortly.
               </p>
 
               {/* Layout layout summarizing selections */}
-              <div className="bg-slate-50 p-5 rounded-2xl w-full max-w-md border border-dashed border-slate-300 my-5 text-left text-xs text-slate-700 space-y-2">
-                <p className="font-bold text-brand-navy uppercase tracking-wider text-[10px] pb-1 border-b border-slate-200">
-                  📋 Request Receipt Summary
-                </p>
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <span className="text-slate-400 font-medium">Desired Service:</span>
-                  <span className="font-bold text-right text-brand-navy">{cleaningType}</span>
-                  
-                  <span className="text-slate-400 font-medium">Property Size:</span>
-                  <span className="font-bold text-right text-brand-navy">{propertyType}</span>
+              {submittedData && (
+                <div className="bg-slate-50 p-5 rounded-2xl w-full max-w-md border border-dashed border-slate-300 my-5 text-left text-xs text-slate-700 space-y-2">
+                  <p className="font-bold text-brand-navy uppercase tracking-wider text-[10px] pb-1 border-b border-slate-200">
+                    📋 Request Receipt Summary
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <span className="text-slate-400 font-medium">Desired Service:</span>
+                    <span className="font-bold text-right text-brand-navy">{submittedData.service}</span>
+                    
+                    <span className="text-slate-400 font-medium">Property Size:</span>
+                    <span className="font-bold text-right text-brand-navy">{submittedData.propertyType}</span>
 
-                  <span className="text-slate-400 font-medium font-display">Schedule Focus:</span>
-                  <span className="font-bold text-right text-brand-navy">{frequency}</span>
+                    <span className="text-slate-400 font-medium font-display">Schedule Focus:</span>
+                    <span className="font-bold text-right text-brand-navy">{submittedData.frequency}</span>
 
-                  <span className="text-slate-400 font-medium">Bilingual Callback:</span>
-                  <span className="font-bold text-right text-brand-blue">{formData.contactMethod}</span>
-                  
-                  <span className="text-slate-400 font-medium">Phone Connected:</span>
-                  <span className="font-bold text-right text-brand-navy">{formData.phone}</span>
+                    <span className="text-slate-400 font-medium">Bilingual Callback:</span>
+                    <span className="font-bold text-right text-brand-blue">{submittedData.contactMethod}</span>
+                    
+                    <span className="text-slate-400 font-medium">Phone Connected:</span>
+                    <span className="font-bold text-right text-brand-navy">{submittedData.phone}</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex flex-col gap-2.5 w-full max-w-xs">
                 {/* Immediate WhatsApp Dispatch Action */}
